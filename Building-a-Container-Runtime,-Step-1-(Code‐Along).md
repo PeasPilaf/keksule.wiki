@@ -5,7 +5,7 @@ The truth is, containers aren't full virtual machines. At their core, they're ju
 Excitingly, I'm starting a brand new code-along series where I'll build a simplified **OCI (Open Container Initiative) compliant container runtime** from scratch, using C! Don't worry if C isn't your primary language. I'll explain the core concepts step-by-step, focusing on *what* the code does from a systems perspective, not complex C syntax. The full code for each step is available in the GitHub repository, so you can follow along, compile, and experiment yourself.
 
 You can find the code for this first post here:
-**[https://github.com/PeasPilaf/Capsule-Container-Runtime/tree/main](https://github.com/PeasPilaf/Capsule-Container-Runtime/tree/main)**
+**[https://github.com/PeasPilaf/keksule](https://github.com/PeasPilaf/keksule)**
 
 Let's call our project `keksule` (a playful name for "capsule").
 
@@ -302,6 +302,6 @@ This post is just the beginning of my journey. In future installments of this se
 
 Grab the code from the repo, play with it, and stay tuned for the next steps in my code-along!
 
-**[https://github.com/PeasPilaf/Capsule-Container-Runtime/tree/main](https://github.com/PeasPilaf/Capsule-Container-Runtime/tree/main)**
+**[https://github.com/PeasPilaf/keksule](https://github.com/PeasPilaf/keksule)**
 
 See you in the next post!
