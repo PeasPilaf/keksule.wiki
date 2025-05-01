@@ -1,25 +1,25 @@
-Hey developers! You live and breathe containers. They package your Node.js, Python, Go, or PHP apps into neat, portable units, saving you from "it works on my machine" headaches. But have you ever peeked behind the curtain? What exactly *is* a container? Is it a tiny virtual machine, or something else?
+Hey developers! I know you live and breathe containers. They package our Node.js, Python, Go, or PHP apps into neat, portable units, saving us from "it works on my machine" headaches. But have you ever peeked behind the curtain? What exactly *is* a container? Is it a tiny virtual machine, or something else?
 
 The truth is, containers aren't full virtual machines. At their core, they're just ordinary Linux processes that have been given superpowers of isolation and resource management by the operating system kernel.
 
 Excitingly, I'm starting a brand new code-along series where I'll build a simplified **OCI (Open Container Initiative) compliant container runtime** from scratch, using C! Don't worry if C isn't your primary language. I'll explain the core concepts step-by-step, focusing on *what* the code does from a systems perspective, not complex C syntax. The full code for each step is available in the GitHub repository, so you can follow along, compile, and experiment yourself.
 
 You can find the code for this first post here:
-**[https://github.com/PeasPilaf/keksule/](https://github.com/PeasPilaf/keksule/)**
+**[https://github.com/PeasPilaf/Capsule-Container-Runtime/tree/main](https://github.com/PeasPilaf/Capsule-Container-Runtime/tree/main)**
 
 Let's call our project `keksule` (a playful name for "capsule").
 
-### Step 0: Code 
+### Step 0: Code
 
-Before we dive into the code snippets here, head over to the GitHub repo. Clone it. Each step we discuss corresponds to a branch (`keksule/feature/...` or `keksule/reorg/...`). Inside each folder, you'll typically find `podman.c` (I really like podman <3) and maybe some headers. There's often a `README.md` explaining how to build and run *that specific step's code*. **This blog post is your conceptual guide; the repo is where you'll find the actual code to compile and run.** [ I was lazy and named the initally commited files `podman.c`, but this is of course not podman, so later commits have the code reorganised into a `main.c` & a `capsule.c`/`capsule.h` files ] 
+Before we dive into the code snippets here, head over to the GitHub repo. Clone it. Each step I discuss corresponds to a branch (`keksule/feature/...` or `keksule/reorg/...`). Inside each folder, you'll typically find `podman.c` (I really like Podman <3) and maybe some headers. There's often a `README.md` explaining how to build and run *that specific step's code*. **This blog post is your conceptual guide; the repo is where you'll find the actual code to compile and run.** [I was lazy and named the initially committed files `podman.c`, but this is of course not Podman, so later commits have the code reorganized into a `main.c` and `capsule.c`/`capsule.h` files.]
 
 **Important:** Many steps involving Linux namespaces require root privileges, so you'll often need to use `sudo` to run the compiled programs.
 
 ### Step 1: Just Planning the Command (branch `feature/first-exec`)
 
-Every journey starts with a plan. Our first version of `keksule` (`keksule/tree/feature/first-exec/podman.c`) is just about confirming we correctly received the command the user wants to run.
+Every journey starts with a plan. My first version of `keksule` (`keksule/tree/feature/first-exec/podman.c`) is just about confirming I correctly receive the command the user wants to run.
 
-Look at the `main` function in `feature/first-exec/podman.c`. It mainly checks if you provided command-line arguments and then simply prints them out.
+Look at the `main` function in `feature/first-exec/podman.c`. It mainly checks if I was provided with command-line arguments and then simply prints them out.
 
 ```c
 // keksule/tree/feature/first-exec/podman.c (Simplified snippet)
@@ -32,19 +32,19 @@ int main(int argc, char *argv[]) {
     }
     printf("\n");
 
-    // We don't actually run the command yet!
+    // I don't actually run the command yet!
     return 0; // Program exits immediately after printing
 }
 ```
 
 **Try it:** Compile and run `sudo ./podman /bin/ls -l /tmp`.
-**Outcome:** You'll just see the line `running: /bin/ls -l /tmp`. Our `keksule` is confirming its instructions but doing nothing else.
+**Outcome:** You'll just see the line `running: /bin/ls -l /tmp`. My `keksule` is confirming its instructions but doing nothing else.
 
 ### Step 2: Executing the Command (The Quick Swap) (`feature/actually-exec`)
 
 Okay, printing is boring. Let's actually run the command! The simplest way for a program to run *another* program is to replace itself with it. The `execvp` system call does exactly this.
 
-Modify the `main` function from Step 1 (or look at `keksule/feature/actually-exec/podman.c`). We add a call to `execvp` right after parsing the arguments.
+Modify the `main` function from Step 1 (or look at `keksule/feature/actually-exec/podman.c`). I add a call to `execvp` right after parsing the arguments.
 
 ```c
 // keksule/tree/feature/actually-exec/podman.c (Simplified snippet)
@@ -61,24 +61,24 @@ int main(int argc, char *argv[]) {
 
     // execvp only returns if an error occurred
     perror("execvp failed");
-    exit(EXIT_FAILURE); // Exit our program with an error status
+    exit(EXIT_FAILURE); // Exit my program with an error status
 }
 ```
 
 **Try it:** Compile and run `sudo ./podman /bin/ls -l /tmp`.
-**Outcome:** You'll see the "running:" line, and then the *output* of the `ls -l /tmp` command appears. Our `keksule` program is gone, replaced entirely by `/bin/ls`.
+**Outcome:** You'll see the "running:" line, and then the *output* of the `ls -l /tmp` command appears. My `keksule` program is gone, replaced entirely by `/bin/ls`.
 
-**Problem:** While it runs the command, our `keksule` program *vanished*. A container runtime needs to *manage* the container process – track its PID, wait for it to exit, report its status, and eventually add isolation. We can't do any of that if our process is replaced!
+**Problem:** While it runs the command, my `keksule` program *vanished*. A container runtime needs to *manage* the container process – track its PID, wait for it to exit, report its status, and eventually add isolation. I can't do any of that if my process is replaced!
 
 ### Step 3: Running the Command (While Staying Alive) (`feature/fork-a-child`)
 
-To manage the container process, our `keksule` needs to create a *new, separate process* to run the command, while the original `keksule` process stays alive. This is the classic Unix `fork()` followed by `exec()`.
+To manage the container process, my `keksule` needs to create a *new, separate process* to run the command, while the original `keksule` process stays alive. This is the classic Unix `fork()` followed by `exec()`.
 
 Look at the code in `keksule/tree/feature/fork-a-child/podman.c`.
 
 *   `fork()`: Splits the current process into two nearly identical copies: the "parent" and the "child".
-*   In the **child** process (where `fork()` returns 0), we call `execvp` to replace it with the target command.
-*   In the **parent** process (where `fork()` returns the child's PID), we call `waitpid()` to pause and wait for that specific child process to finish.
+*   In the **child** process (where `fork()` returns 0), I call `execvp` to replace it with the target command.
+*   In the **parent** process (where `fork()` returns the child's PID), I call `waitpid()` to pause and wait for that specific child process to finish.
 
 ```c
 // keksule/tree/feature/fork-a-child/podman.c (Simplified snippet)
@@ -123,17 +123,17 @@ int main(int argc, char *argv[]) {
 3.  The output of `ls -l /tmp` appears.
 4.  Finally, you'll see the parent's PID and "Child finished", followed by the parent exiting.
 
-Now, our `keksule` program stays alive as the parent, launches the command in a child, and waits for it. This is the fundamental pattern for managing other processes, which is essential for a container runtime.
+Now, my `keksule` program stays alive as the parent, launches the command in a child, and waits for it. This is the fundamental pattern for managing other processes, which is essential for a container runtime.
 
 **Still missing:** There is absolutely *no* isolation yet. The `/bin/ls` command running in the child process sees the exact same filesystem, network interfaces, process list, etc., as the parent `keksule` process.
 
 ### Step 4: The First Glimpse of Isolation: `clone()` and UTS Namespace (`feature/clone_newuts`)
 
-Simply `fork()`ing copies everything, including the parent's system view. To create isolation, we need to use Linux Namespaces. These are kernel features that partition global system resources (like the list of processes, the filesystem mount points, the network stack, etc.). When a process is given a *new* namespace, it sees a different version of that resource.
+Simply `fork()`ing copies everything, including the parent's system view. To create isolation, I need to use Linux Namespaces. These are kernel features that partition global system resources (like the list of processes, the filesystem mount points, the network stack, etc.). When a process is given a *new* namespace, it sees a different version of that resource.
 
-Instead of `fork()`, which copies namespaces, we use `clone()`. `clone()` is like a more powerful `fork()` that lets you specify *which* namespaces you want the new child process to get a *new* copy of.
+Instead of `fork()`, which copies namespaces, I use `clone()`. `clone()` is like a more powerful `fork()` that lets you specify *which* namespaces you want the new child process to get a *new* copy of.
 
-Our next step (`keksule/tree/feature/clone_newuts/podman.c`) uses `clone()` with the `CLONE_NEWUTS` flag. The UTS namespace isolates the system's hostname and NIS domain name.
+My next step (`keksule/tree/feature/clone_newuts/podman.c`) uses `clone()` with the `CLONE_NEWUTS` flag. The UTS namespace isolates the system's hostname and NIS domain name.
 
 This step also introduces a common container runtime pattern: the **shim and init process**. The process created by `clone` doesn't run the final command immediately. It runs a small "shim" function that quickly *re-executes* the `keksule` binary itself, but with a special command-line argument like `"init"`. The `main` function, when it sees `"init"`, then calls a separate `container_init` function. This `container_init` function runs *inside the new namespace* and performs setup tasks (like setting the hostname) *before* finally executing the user's command.
 
@@ -182,7 +182,7 @@ static int container_init(char *program_name, char *const command_argv[]) {
 }
 
 int main(int argc, char *argv[]) {
-    // Check if we were called with the "init" argument (after self-exec)
+    // Check if I was called with the "init" argument (after self-exec)
     if (argc > 1 && strcmp(argv[1], "init") == 0) {
         if (argc < 3) { /* usage error */ }
         // Run the init phase setup
@@ -215,15 +215,15 @@ int main(int argc, char *argv[]) {
 2.  Inside the bash shell, the `hostname` command will print `container-1`.
 3.  Open *another* terminal on your host machine and run `hostname`. It will show your *actual* host's hostname.
 
-We've successfully isolated the hostname using the UTS namespace! The shell running inside our `keksule` container sees a different hostname than the rest of the system.
+I've successfully isolated the hostname using the UTS namespace! The shell running inside my `keksule` container sees a different hostname than the rest of the system.
 
 ### Step 5: Isolating the Process List: PID Namespace (`feature/clone_newpid`)
 
-Having a separate hostname is cool, but a truly isolated environment needs its own view of processes. Currently, if you run `ps aux` inside our `container-1` shell, you'll see *all* the processes running on the host machine.
+Having a separate hostname is cool, but a truly isolated environment needs its own view of processes. Currently, if you run `ps aux` inside my `container-1` shell, you'll see *all* the processes running on the host machine.
 
-We fix this by adding the `CLONE_NEWPID` flag to our `clone()` call.
+I fix this by adding the `CLONE_NEWPID` flag to my `clone()` call.
 
-Look at `keksule/tree/feature/clone_newpid/podman.c`. The main difference from Step 4 is the `CLONE_FLAGS` definition.
+Look at the code in `keksule/tree/feature/clone_newpid/podman.c`. The main difference from Step 4 is the `CLONE_FLAGS` definition.
 
 ```c
 // keksule/tree/feature/clone_newpid/podman.c (Simplified snippet)
@@ -268,19 +268,19 @@ int main(int argc, char *argv[]) {
 
 **Wait, why does `ps aux` still show host processes after adding `CLONE_NEWPID`?**
 
-This is a critical realization: namespaces isolate *kernel resources*, but they don't automatically change the *filesystem* the process sees. The `ps` command reads process information from the `/proc` filesystem (`/proc/[pid]/status`, `/proc/mounts`, etc.). Even though our process is in a new PID namespace, it's still looking at the *host's* `/proc` filesystem, which lists processes based on their host PIDs.
+This is a critical realization: namespaces isolate *kernel resources*, but they don't automatically change the *filesystem* the process sees. The `ps` command reads process information from the `/proc` filesystem (`/proc/[pid]/status`, `/proc/mounts`, etc.). Even though my process is in a new PID namespace, it's still looking at the *host's* `/proc` filesystem, which lists processes based on their host PIDs.
 
-To fix this, we need two more things (which we'll cover in future posts!):
+To fix this, I need two more things (which I'll cover in future posts!):
 1.  Isolate the filesystem view using a **Mount Namespace (`CLONE_NEWNS`)**.
 2.  Mount a *new*, isolated `/proc` filesystem *inside* the container's root, so `ps` reads the correct information for *that* PID namespace.
 
 ### Step 6: Organizing for the Future (`reorg/split-main`, `main`)
 
-The final set of examples in the repo (`keksule/reorg/split-main` and `keksule/main`) don't add new namespaces but focus on code structure. As our runtime grows, putting everything in `main.c` becomes messy.
+The final set of examples in the repo (`keksule/reorg/split-main` and `keksule/main`) don't add new namespaces but focus on code structure. As my runtime grows, putting everything in `main.c` becomes messy.
 
 The core logic for creating the container process (`clone`, stack allocation, shim), and waiting for it (`waitpid`, stack cleanup) is moved into a separate library (`libcapsule.c` and `libcapsule.h`). The `main.c` becomes much simpler, handling command-line parsing and calling the appropriate library functions (`create_container_argv`, `init_container`, `wait_container`).
 
-Look at the code in `keksule/main/src/`. Notice how `main.c`  delegates the heavy lifting to `libcapsule.c`. This will allow us to simply use libcapsule as an embedded library, without the need for the CLI (from main.c, in this case). Also, it will make adding features necessary for OCI compliance much easier, as we go along.
+Look at the code in `keksule/main/src/`. Notice how `main.c` delegates the heavy lifting to `libcapsule.c`. This will allow me to simply use `libcapsule` as an embedded library, without necessarily needing the command-line interface provided by `main.c`. Also, it will make adding features necessary for OCI compliance much easier, as I go along.
 
 **Try it:** Compile and run the code from `keksule/main/` (follow its `README.md`). Run `sudo ./podman /bin/bash` and test `hostname` and `echo $$`.
 **Outcome:** The behavior is identical to Step 5 (isolated UTS and PID, but host's `/proc` visible). The change is internal – the code is better organized for adding more features.
@@ -298,7 +298,7 @@ You've just walked through the foundational steps of building a container runtim
 
 You've touched upon process creation, execution, termination, and the basics of Linux namespaces. This is the bedrock upon which tools like Docker and Podman are built!
 
-This post is just the beginning of our journey. In future installments of this series, we'll continue building our `keksule` runtime by adding more namespaces (Mount, Network, User), implementing features like changing the root mount for the filesystem (`pivot_root`), setting up network interfaces, managing users, and eventually, becoming OCI compliant!
+This post is just the beginning of my journey. In future installments of this series, I'll continue building my `keksule` runtime by adding more namespaces (Mount, Network, User), implementing features like changing the root mount for the filesystem (`pivot_root`), setting up network interfaces, managing users, and eventually, becoming OCI compliant!
 
 Grab the code from the repo, play with it, and stay tuned for the next steps in my code-along!
 
