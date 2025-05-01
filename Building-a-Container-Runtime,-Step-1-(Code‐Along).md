@@ -2,27 +2,27 @@ Hey web developers! You live and breathe containers. They package your Node.js, 
 
 The truth is, containers aren't full virtual machines. At their core, they're just ordinary Linux processes that have been given superpowers of isolation and resource management by the operating system kernel.
 
-Excitingly, we're starting a brand new code-along series where we'll build a simplified **OCI (Open Container Initiative) compliant container runtime** from scratch, using C! Don't worry if C isn't your primary language. We'll explain the core concepts step-by-step, focusing on *what* the code does from a systems perspective, not complex C syntax. The full code for each step is available in our GitHub repository, so you can follow along, compile, and experiment yourself.
+Excitingly, I'm starting a brand new code-along series where I'll build a simplified **OCI (Open Container Initiative) compliant container runtime** from scratch, using C! Don't worry if C isn't your primary language. I'll explain the core concepts step-by-step, focusing on *what* the code does from a systems perspective, not complex C syntax. The full code for each step is available in the GitHub repository, so you can follow along, compile, and experiment yourself.
 
 You can find the code for this first post here:
-**[https://github.com/PeasPilaf/Capsule-Container-Runtime/tree/main](https://github.com/PeasPilaf/Capsule-Container-Runtime/tree/main)**
+**[https://github.com/PeasPilaf/keksule/](https://github.com/PeasPilaf/keksule/)**
 
 Let's call our project `keksule` (a playful name for "capsule").
 
-### Step 0: Setting Expectations (Inside the Repo)
+### Step 0: Code 
 
-Before we dive into the code snippets here, head over to the GitHub repo. Clone it. Each step we discuss corresponds to a folder (`keksule/feature/...` or `keksule/reorg/...`). Inside each folder, you'll typically find `podman.c` (our main tool) and maybe some headers. There's often a `README.md` explaining how to build and run *that specific step's code*. **This blog post is your conceptual guide; the repo is where you'll find the actual code to compile and run.**
+Before we dive into the code snippets here, head over to the GitHub repo. Clone it. Each step we discuss corresponds to a branch (`keksule/feature/...` or `keksule/reorg/...`). Inside each folder, you'll typically find `podman.c` (I really like podman <3) and maybe some headers. There's often a `README.md` explaining how to build and run *that specific step's code*. **This blog post is your conceptual guide; the repo is where you'll find the actual code to compile and run.** [ I was lazy and named the initally commited files `podman.c`, but this is of course not podman, so later commits have the code reorganised into a `main.c` & a `capsule.c`/`capsule.h` files ] 
 
 **Important:** Many steps involving Linux namespaces require root privileges, so you'll often need to use `sudo` to run the compiled programs.
 
-### Step 1: Just Planning the Command (`feature/first-exec`)
+### Step 1: Just Planning the Command (branch `feature/first-exec`)
 
-Every journey starts with a plan. Our first version of `keksule` (`keksule/feature/first-exec/podman.c`) is just about confirming we correctly received the command the user wants to run.
+Every journey starts with a plan. Our first version of `keksule` (`keksule/tree/feature/first-exec/podman.c`) is just about confirming we correctly received the command the user wants to run.
 
-Look at the `main` function in `keksule/feature/first-exec/podman.c`. It mainly checks if you provided command-line arguments and then simply prints them out.
+Look at the `main` function in `feature/first-exec/podman.c`. It mainly checks if you provided command-line arguments and then simply prints them out.
 
 ```c
-// keksule/feature/first-exec/podman.c (Simplified snippet)
+// keksule/tree/feature/first-exec/podman.c (Simplified snippet)
 int main(int argc, char *argv[]) {
     // ... basic argument check ...
 
@@ -47,7 +47,7 @@ Okay, printing is boring. Let's actually run the command! The simplest way for a
 Modify the `main` function from Step 1 (or look at `keksule/feature/actually-exec/podman.c`). We add a call to `execvp` right after parsing the arguments.
 
 ```c
-// keksule/feature/actually-exec/podman.c (Simplified snippet)
+// keksule/tree/feature/actually-exec/podman.c (Simplified snippet)
 #include <unistd.h> // for execvp
 // ... other includes ...
 
@@ -74,14 +74,14 @@ int main(int argc, char *argv[]) {
 
 To manage the container process, our `keksule` needs to create a *new, separate process* to run the command, while the original `keksule` process stays alive. This is the classic Unix `fork()` followed by `exec()`.
 
-Look at the code in `keksule/feature/fork-a-child/podman.c`.
+Look at the code in `keksule/tree/feature/fork-a-child/podman.c`.
 
 *   `fork()`: Splits the current process into two nearly identical copies: the "parent" and the "child".
 *   In the **child** process (where `fork()` returns 0), we call `execvp` to replace it with the target command.
 *   In the **parent** process (where `fork()` returns the child's PID), we call `waitpid()` to pause and wait for that specific child process to finish.
 
 ```c
-// keksule/feature/fork-a-child/podman.c (Simplified snippet)
+// keksule/tree/feature/fork-a-child/podman.c (Simplified snippet)
 #include <unistd.h> // fork, execvp
 #include <sys/wait.h> // waitpid
 // ... other includes ...
@@ -133,11 +133,11 @@ Simply `fork()`ing copies everything, including the parent's system view. To cre
 
 Instead of `fork()`, which copies namespaces, we use `clone()`. `clone()` is like a more powerful `fork()` that lets you specify *which* namespaces you want the new child process to get a *new* copy of.
 
-Our next step (`keksule/feature/clone_newuts/podman.c`) uses `clone()` with the `CLONE_NEWUTS` flag. The UTS namespace isolates the system's hostname and NIS domain name.
+Our next step (`keksule/tree/feature/clone_newuts/podman.c`) uses `clone()` with the `CLONE_NEWUTS` flag. The UTS namespace isolates the system's hostname and NIS domain name.
 
 This step also introduces a common container runtime pattern: the **shim and init process**. The process created by `clone` doesn't run the final command immediately. It runs a small "shim" function that quickly *re-executes* the `keksule` binary itself, but with a special command-line argument like `"init"`. The `main` function, when it sees `"init"`, then calls a separate `container_init` function. This `container_init` function runs *inside the new namespace* and performs setup tasks (like setting the hostname) *before* finally executing the user's command.
 
-Look at `keksule/feature/clone_newuts/podman.c`. Notice:
+Look at `keksule/tree/feature/clone_newuts/podman.c`. Notice:
 
 *   The `CLONE_NEWUTS` flag used in the `clone` call in `main`.
 *   The `child_shim_func` that prepares a new `argv` array (including `"init"`) and calls `execve("/proc/self/exe", ...)` (re-executing the same binary).
@@ -145,7 +145,7 @@ Look at `keksule/feature/clone_newuts/podman.c`. Notice:
 *   The `container_init` function, which uses `sethostname` *inside* the new UTS namespace.
 
 ```c
-// keksule/feature/clone_newuts/podman.c (Simplified snippets)
+// keksule/tree/feature/clone_newuts/podman.c (Simplified snippets)
 #include <sched.h> // for clone, CLONE_NEWUTS
 #include <string.h> // for strlen, strcmp
 // ... other includes ...
@@ -223,10 +223,10 @@ Having a separate hostname is cool, but a truly isolated environment needs its o
 
 We fix this by adding the `CLONE_NEWPID` flag to our `clone()` call.
 
-Look at `keksule/feature/clone_newpid/podman.c`. The main difference from Step 4 is the `CLONE_FLAGS` definition.
+Look at `keksule/tree/feature/clone_newpid/podman.c`. The main difference from Step 4 is the `CLONE_FLAGS` definition.
 
 ```c
-// keksule/feature/clone_newpid/podman.c (Simplified snippet)
+// keksule/tree/feature/clone_newpid/podman.c (Simplified snippet)
 // ... includes ...
 
 // <<< CHANGE: Added CLONE_NEWPID flag >>>
@@ -280,7 +280,7 @@ The final set of examples in the repo (`keksule/reorg/split-main` and `keksule/m
 
 The core logic for creating the container process (`clone`, stack allocation, shim), and waiting for it (`waitpid`, stack cleanup) is moved into a separate library (`libcapsule.c` and `libcapsule.h`). The `main.c` becomes much simpler, handling command-line parsing and calling the appropriate library functions (`create_container_argv`, `init_container`, `wait_container`).
 
-Look at the code in `keksule/main/src/`. Notice how much cleaner `main.c` is, delegating the heavy lifting to `libcapsule.c`.
+Look at the code in `keksule/main/src/`. Notice how `main.c`  delegates the heavy lifting to `libcapsule.c`. This will allow us to simply use libcapsule as an embedded library, without the need for the CLI (from main.c, in this case). Also, it will make adding features necessary for OCI compliance much easier, as we go along.
 
 **Try it:** Compile and run the code from `keksule/main/` (follow its `README.md`). Run `sudo ./podman /bin/bash` and test `hostname` and `echo $$`.
 **Outcome:** The behavior is identical to Step 5 (isolated UTS and PID, but host's `/proc` visible). The change is internal – the code is better organized for adding more features.
@@ -298,9 +298,9 @@ You've just walked through the foundational steps of building a container runtim
 
 You've touched upon process creation, execution, termination, and the basics of Linux namespaces. This is the bedrock upon which tools like Docker and Podman are built!
 
-This post is just the beginning of our journey. In future installments of this series, we'll continue building our `keksule` runtime by adding more namespaces (Mount, Network, User), implementing features like rooting the filesystem (`pivot_root`), setting up network interfaces, managing users, and eventually, becoming OCI compliant!
+This post is just the beginning of our journey. In future installments of this series, we'll continue building our `keksule` runtime by adding more namespaces (Mount, Network, User), implementing features like changing the root mount for the filesystem (`pivot_root`), setting up network interfaces, managing users, and eventually, becoming OCI compliant!
 
-Grab the code from the repo, play with it, and stay tuned for the next steps in our code-along!
+Grab the code from the repo, play with it, and stay tuned for the next steps in my code-along!
 
 **[https://github.com/PeasPilaf/Capsule-Container-Runtime/tree/main](https://github.com/PeasPilaf/Capsule-Container-Runtime/tree/main)**
 
