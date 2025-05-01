@@ -1,4 +1,4 @@
-Hey web developers! You live and breathe containers. They package your Node.js, Python, Go, or PHP apps into neat, portable units, saving you from "it works on my machine" headaches. But have you ever peeked behind the curtain? What exactly *is* a container? Is it a tiny virtual machine, or something else?
+Hey developers! You live and breathe containers. They package your Node.js, Python, Go, or PHP apps into neat, portable units, saving you from "it works on my machine" headaches. But have you ever peeked behind the curtain? What exactly *is* a container? Is it a tiny virtual machine, or something else?
 
 The truth is, containers aren't full virtual machines. At their core, they're just ordinary Linux processes that have been given superpowers of isolation and resource management by the operating system kernel.
 
