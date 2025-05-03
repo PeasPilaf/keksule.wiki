@@ -72,4 +72,5 @@ The `cgroups` namespace fixes this. When a process is put into a new `cgroups` n
 Think of it like this: The host has a giant, complex organization chart for all processes (the full cgroup tree). The `cgroups` namespace gives the process inside the container its *own* simplified organization chart that only shows its immediate group and any subgroups *it* might create, making it seem like its own group is the top level. This makes `/proc/self/cgroup` and `/sys/fs/cgroup` *inside* the container show only relevant information, reinforcing the isolation provided by the other namespaces.
 
 Next step: we start building!
-[Next][Building Keksule: Part 1]
+
+[Next](Building Keksule: Parsing)
